@@ -14,13 +14,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/black-desk/bloc/internal/analyzer"
-	"github.com/black-desk/bloc/internal/blame"
-	"github.com/black-desk/bloc/internal/config"
-	"github.com/black-desk/bloc/internal/filter"
-	"github.com/black-desk/bloc/internal/gitrepo"
-	"github.com/black-desk/bloc/internal/progress"
-	"github.com/black-desk/bloc/internal/report"
+	"github.com/black-desk/gbc/internal/analyzer"
+	"github.com/black-desk/gbc/internal/blame"
+	"github.com/black-desk/gbc/internal/config"
+	"github.com/black-desk/gbc/internal/filter"
+	"github.com/black-desk/gbc/internal/gitrepo"
+	"github.com/black-desk/gbc/internal/progress"
+	"github.com/black-desk/gbc/internal/report"
 	"github.com/spf13/cobra"
 )
 
@@ -31,7 +31,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	exitCode := 0
 	cmd := &cobra.Command{
-		Use:           "bloc",
+		Use:           "gbc",
 		Short:         "Count author-attributed lines of code in a Git repository",
 		Version:       config.Version,
 		Args:          cobra.NoArgs,
@@ -72,7 +72,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		if exitCode == 0 {
 			exitCode = 2
 		}
-		fmt.Fprintf(stderr, "bloc: %v\n", err)
+		fmt.Fprintf(stderr, "gbc: %v\n", err)
 		return exitCode
 	}
 	return exitCode
@@ -102,7 +102,7 @@ func execute(cfg *config.Config, repo *gitrepo.Repo, stdout, stderr io.Writer) (
 
 	hasCommitGraph := repo.HasCommitGraph()
 	if !hasCommitGraph {
-		fmt.Fprintf(stderr, "bloc: warning: no git commit-graph found; run `git commit-graph write --reachable --changed-paths` to speed up analysis\n")
+		fmt.Fprintf(stderr, "gbc: warning: no git commit-graph found; run `git commit-graph write --reachable --changed-paths` to speed up analysis\n")
 	}
 
 	// Build filter.
@@ -194,7 +194,7 @@ func execute(cfg *config.Config, repo *gitrepo.Repo, stdout, stderr io.Writer) (
 	// Write merged ignore-revs temp file if needed.
 	var ignoreRevsTmp string
 	if len(ignoreSet) > 0 {
-		f, err := os.CreateTemp("", "bloc-ignore-revs-*")
+		f, err := os.CreateTemp("", "gbc-ignore-revs-*")
 		if err != nil {
 			return 1, fmt.Errorf("create ignore-revs temp file: %w", err)
 		}

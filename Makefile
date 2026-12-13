@@ -12,8 +12,8 @@ SHELL = sh
 GO ?= $(shell command -v go)
 GO_TAGS ?=
 GO_LDFLAGS ?=
-GO_MAIN_PACKAGE_DIR = ./cmd/bloc
-BINARY = bloc
+GO_MAIN_PACKAGE_DIR = ./cmd/gbc
+BINARY = gbc
 
 PROJECT_VERSION = 0.1.0-rc.1
 PROJECT_GIT_DESCRIBE = $(shell git describe --tags --match 'v*' --long --dirty 2>/dev/null || echo v0.0.0-0-g$(shell git rev-parse --short HEAD 2>/dev/null || echo unknown))
@@ -27,7 +27,7 @@ PROJECT_SEMVER = $(shell \
 		-e 's/+$$//' \
 )
 
-GO_VERSION_PACKAGE = github.com/black-desk/bloc/internal/config
+GO_VERSION_PACKAGE = github.com/black-desk/gbc/internal/config
 _GO_LDFLAGS = -s -w -X '$(GO_VERSION_PACKAGE).Version=v$(PROJECT_SEMVER)'
 
 TEST_BUILD_DIR ?= $(CURDIR)/.test
@@ -50,7 +50,7 @@ test:
 		-ldflags "$(_GO_LDFLAGS) $(GO_LDFLAGS)" \
 		-tags "$(GO_TAGS)" \
 		-o "$(TEST_BUILD_DIR)/$(BINARY)" $(GO_MAIN_PACKAGE_DIR)
-	BLOC_BIN="$(TEST_BUILD_DIR)/$(BINARY)" GOCOVERDIR="$(TEST_BUILD_DIR)/covdata" \
+	GBC_BIN="$(TEST_BUILD_DIR)/$(BINARY)" GOCOVERDIR="$(TEST_BUILD_DIR)/covdata" \
 		$(GO) test -v ./test/e2e/...
 	$(GO) tool covdata textfmt -i="$(TEST_BUILD_DIR)/covdata" -o="$(GO_COVERAGE_PROFILE)"
 

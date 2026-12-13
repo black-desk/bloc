@@ -182,7 +182,7 @@ func WriteText(w io.Writer, r *Report, byFile bool) error {
 	if len(shortCommit) > 12 {
 		shortCommit = shortCommit[:12]
 	}
-	fmt.Fprintf(w, "bloc | repo=%s ref=%s (%s) engine=%s\n",
+	fmt.Fprintf(w, "gbc | repo=%s ref=%s (%s) engine=%s\n",
 		r.Header.Repo, r.Header.Ref, shortCommit, r.Header.Engine)
 	fmt.Fprintf(w, "authors=%s", strings.Join(r.Header.Authors, ","))
 	if r.Header.IgnoreRevsCount > 0 {

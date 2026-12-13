@@ -13,31 +13,31 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/black-desk/bloc/internal/report"
+	"github.com/black-desk/gbc/internal/report"
 )
 
-var blocBin string
+var gbcBin string
 
 func TestMain(m *testing.M) {
-	blocBin = os.Getenv("BLOC_BIN")
-	if blocBin == "" {
-		tmpDir, err := os.MkdirTemp("", "bloc-e2e-bin-*")
+	gbcBin = os.Getenv("GBC_BIN")
+	if gbcBin == "" {
+		tmpDir, err := os.MkdirTemp("", "gbc-e2e-bin-*")
 		if err != nil {
 			panic(err)
 		}
 		defer os.RemoveAll(tmpDir)
-		blocBin = filepath.Join(tmpDir, "bloc")
-		cmd := exec.Command("go", "build", "-o", blocBin, "github.com/black-desk/bloc/cmd/bloc")
+		gbcBin = filepath.Join(tmpDir, "gbc")
+		cmd := exec.Command("go", "build", "-o", gbcBin, "github.com/black-desk/gbc/cmd/gbc")
 		if out, err := cmd.CombinedOutput(); err != nil {
-			panic("build bloc for e2e: " + err.Error() + "\n" + string(out))
+			panic("build gbc for e2e: " + err.Error() + "\n" + string(out))
 		}
 	}
 	os.Exit(m.Run())
 }
 
-func runBloc(t *testing.T, env []string, args ...string) (string, string, int) {
+func runGbc(t *testing.T, env []string, args ...string) (string, string, int) {
 	t.Helper()
-	cmd := exec.Command(blocBin, args...)
+	cmd := exec.Command(gbcBin, args...)
 	cmd.Env = append(os.Environ(), env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -48,7 +48,7 @@ func runBloc(t *testing.T, env []string, args ...string) (string, string, int) {
 		if ee, ok := err.(*exec.ExitError); ok {
 			code = ee.ExitCode()
 		} else {
-			t.Fatalf("exec bloc failed: %v", err)
+			t.Fatalf("exec gbc failed: %v", err)
 		}
 	}
 	return stdout.String(), stderr.String(), code
@@ -139,7 +139,7 @@ func TestE2EBlameIgnoreExcludeAndByAuthor(t *testing.T) {
 	writeFile(t, repo, "scripts/run.sh", []byte("#!/bin/sh\n# note\n\necho hi\n"))
 	_ = commitAll(t, repo, "Dave", "dave@eng.corp.com", "add script")
 
-	stdout, stderr, code := runBloc(t, nil,
+	stdout, stderr, code := runGbc(t, nil,
 		"--repo", repo,
 		"--no-config",
 		"--author", "alice@corp.com,*@corp.com.cn,*@*.corp.com",
@@ -150,7 +150,7 @@ func TestE2EBlameIgnoreExcludeAndByAuthor(t *testing.T) {
 		"--json",
 	)
 	if code != 0 {
-		t.Fatalf("bloc exited %d: %s", code, stderr)
+		t.Fatalf("gbc exited %d: %s", code, stderr)
 	}
 
 	var rep report.Report
@@ -180,14 +180,14 @@ func TestE2EBlameIgnoreExcludeAndByAuthor(t *testing.T) {
 	}
 
 	// Also verify text output renders cleanly with expected column headers.
-	txtOut, txtErr, txtCode := runBloc(t, nil,
+	txtOut, txtErr, txtCode := runGbc(t, nil,
 		"--repo", repo,
 		"--no-config",
 		"--author", "alice@corp.com",
 		"--by-author",
 	)
 	if txtCode != 0 {
-		t.Fatalf("bloc text exited %d: %s", txtCode, txtErr)
+		t.Fatalf("gbc text exited %d: %s", txtCode, txtErr)
 	}
 	if !strings.Contains(txtOut, "OCode") || !strings.Contains(txtOut, "Own%") || !strings.Contains(txtOut, "alice@corp.com") {
 		t.Errorf("unexpected text output:\n%s", txtOut)
@@ -209,7 +209,7 @@ func TestE2ERenamePrefilterWithAndWithoutCommitGraph(t *testing.T) {
 	_ = commitAll(t, repo, "Bob", "bob@external.org", "rename 2")
 
 	// 1. Without commit-graph: should warn and still find c.c via git log --diff-filter=R
-	out1, err1, code1 := runBloc(t, nil, "--repo", repo, "--no-config", "--author", "@corp.com", "--json")
+	out1, err1, code1 := runGbc(t, nil, "--repo", repo, "--no-config", "--author", "@corp.com", "--json")
 	if code1 != 0 {
 		t.Fatalf("run without commit-graph failed: %s", err1)
 	}
@@ -219,7 +219,7 @@ func TestE2ERenamePrefilterWithAndWithoutCommitGraph(t *testing.T) {
 
 	// 2. Write commit-graph with --changed-paths: no warning, uses rev-list -n 1
 	gitRun(t, repo, nil, "commit-graph", "write", "--reachable", "--changed-paths")
-	out2, err2, code2 := runBloc(t, nil, "--repo", repo, "--no-config", "--author", "@corp.com", "--json")
+	out2, err2, code2 := runGbc(t, nil, "--repo", repo, "--no-config", "--author", "@corp.com", "--json")
 	if code2 != 0 {
 		t.Fatalf("run with commit-graph failed: %s", err2)
 	}
@@ -228,7 +228,7 @@ func TestE2ERenamePrefilterWithAndWithoutCommitGraph(t *testing.T) {
 	}
 
 	// 3. Compare both against --no-prefilter
-	outFull, errFull, codeFull := runBloc(t, nil, "--repo", repo, "--no-config", "--author", "@corp.com", "--no-prefilter", "--json")
+	outFull, errFull, codeFull := runGbc(t, nil, "--repo", repo, "--no-config", "--author", "@corp.com", "--no-prefilter", "--json")
 	if codeFull != 0 {
 		t.Fatalf("run --no-prefilter failed: %s", errFull)
 	}
@@ -252,19 +252,19 @@ func TestE2EFiltersAndXDGConfig(t *testing.T) {
 
 	xdgHome := t.TempDir()
 	xdgDirs := t.TempDir()
-	authorsPath := filepath.Join(xdgHome, "bloc", "authors.txt")
-	writeFile(t, xdgHome, "bloc/authors.txt", []byte("alice@corp.com\n"))
-	writeFile(t, xdgHome, "bloc/config.yaml", []byte("authors_file: "+authorsPath+"\nexclude:\n  - '**/vendor/**'\n"))
+	authorsPath := filepath.Join(xdgHome, "gbc", "authors.txt")
+	writeFile(t, xdgHome, "gbc/authors.txt", []byte("alice@corp.com\n"))
+	writeFile(t, xdgHome, "gbc/config.yaml", []byte("authors_file: "+authorsPath+"\nexclude:\n  - '**/vendor/**'\n"))
 	// Lower-priority XDG_CONFIG_DIRS should be ignored when XDG_CONFIG_HOME exists
-	writeFile(t, xdgDirs, "bloc/config.yaml", []byte("authors:\n  - 'nobody@nowhere.test'\n"))
+	writeFile(t, xdgDirs, "gbc/config.yaml", []byte("authors:\n  - 'nobody@nowhere.test'\n"))
 
 	env := []string{
 		"XDG_CONFIG_HOME=" + xdgHome,
 		"XDG_CONFIG_DIRS=" + xdgDirs,
 	}
-	stdout, stderr, code := runBloc(t, env, "--repo", repo, "--include-lang", "C", "--by-file", "--json")
+	stdout, stderr, code := runGbc(t, env, "--repo", repo, "--include-lang", "C", "--by-file", "--json")
 	if code != 0 {
-		t.Fatalf("bloc failed: %s", stderr)
+		t.Fatalf("gbc failed: %s", stderr)
 	}
 	var rep report.Report
 	if err := json.Unmarshal([]byte(stdout), &rep); err != nil {
@@ -277,11 +277,11 @@ func TestE2EFiltersAndXDGConfig(t *testing.T) {
 
 func TestE2ECobraAndViperParity(t *testing.T) {
 	// 1. --version and --help
-	verOut, verErr, verCode := runBloc(t, nil, "--version")
-	if verCode != 0 || !strings.Contains(verOut, "bloc version") {
+	verOut, verErr, verCode := runGbc(t, nil, "--version")
+	if verCode != 0 || !strings.Contains(verOut, "gbc version") {
 		t.Fatalf("--version failed (code=%d): out=%q err=%q", verCode, verOut, verErr)
 	}
-	helpOut, helpErr, helpCode := runBloc(t, nil, "--help")
+	helpOut, helpErr, helpCode := runGbc(t, nil, "--help")
 	if helpCode != 0 || !strings.Contains(helpOut, "--no-prefilter") || !strings.Contains(helpOut, "--by-author") {
 		t.Fatalf("--help failed (code=%d): out=%q err=%q", helpCode, helpOut, helpErr)
 	}
@@ -293,7 +293,7 @@ func TestE2ECobraAndViperParity(t *testing.T) {
 	writeFile(t, repo, "b.sh", []byte("echo hi\n"))
 	_ = commitAll(t, repo, "Alice", "alice@corp.com", "init")
 
-	writeFile(t, repo, ".bloc.yaml", []byte(strings.Join([]string{
+	writeFile(t, repo, ".gbc.yaml", []byte(strings.Join([]string{
 		"author:",
 		"  - alice@corp.com",
 		"include-lang:",
@@ -305,22 +305,22 @@ func TestE2ECobraAndViperParity(t *testing.T) {
 		"",
 	}, "\n")))
 
-	stdout, stderr, code := runBloc(t, nil, "--repo", repo)
+	stdout, stderr, code := runGbc(t, nil, "--repo", repo)
 	if code != 0 {
-		t.Fatalf("bloc with .bloc.yaml failed (code=%d): %s", code, stderr)
+		t.Fatalf("gbc with .gbc.yaml failed (code=%d): %s", code, stderr)
 	}
 	var rep report.Report
 	if err := json.Unmarshal([]byte(stdout), &rep); err != nil {
-		t.Fatalf("expected JSON output from .bloc.yaml: %v\n%s", err, stdout)
+		t.Fatalf("expected JSON output from .gbc.yaml: %v\n%s", err, stdout)
 	}
 	if len(rep.Files) != 1 || rep.Files[0].Path != "a.c" || len(rep.Authors) != 1 || rep.Authors[0].Author != "alice@corp.com" {
 		t.Errorf("unexpected report from kebab-case YAML: files=%+v authors=%+v", rep.Files, rep.Authors)
 	}
 
-	// CLI --json=false overrides json: true in .bloc.yaml
-	txtOut, txtErr, txtCode := runBloc(t, nil, "--repo", repo, "--json=false")
+	// CLI --json=false overrides json: true in .gbc.yaml
+	txtOut, txtErr, txtCode := runGbc(t, nil, "--repo", repo, "--json=false")
 	if txtCode != 0 {
-		t.Fatalf("bloc --json=false failed: %s", txtErr)
+		t.Fatalf("gbc --json=false failed: %s", txtErr)
 	}
 	if !strings.Contains(txtOut, "OCode") || !strings.Contains(txtOut, "alice@corp.com") {
 		t.Errorf("expected text table when CLI overrides --json=false, got:\n%s", txtOut)

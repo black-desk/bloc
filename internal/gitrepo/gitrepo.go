@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package gitrepo wraps git CLI operations needed by bloc.
+// Package gitrepo wraps git CLI operations needed by gbc.
 package gitrepo
 
 import (
@@ -17,7 +17,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/black-desk/bloc/internal/blame"
+	"github.com/black-desk/gbc/internal/blame"
 )
 
 // Repo represents a git repository (working tree or bare).

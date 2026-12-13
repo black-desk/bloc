@@ -6,14 +6,14 @@ version: 2
 release:
   prerelease: auto
 builds:
-  - main: ./cmd/bloc
+  - main: ./cmd/gbc
     env:
       - CGO_ENABLED=0
-    binary: bloc
+    binary: gbc
     flags:
       - -trimpath
     ldflags:
-      - -s -w -X github.com/black-desk/bloc/internal/config.Version=v{{.Version}}
+      - -s -w -X github.com/black-desk/gbc/internal/config.Version=v{{.Version}}
     goos:
       - linux
       - darwin

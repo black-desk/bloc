@@ -10,7 +10,7 @@ on:
 jobs:
   goreleaser:
     concurrency:
-      group: bloc-release
+      group: gbc-release
       cancel-in-progress: false
     permissions:
       contents: write

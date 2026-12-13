@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-module github.com/black-desk/bloc
+module github.com/black-desk/gbc
 
 go 1.27.1
 

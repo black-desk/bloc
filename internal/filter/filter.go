@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/black-desk/bloc/internal/glob"
+	"github.com/black-desk/gbc/internal/glob"
 )
 
 // Options configures a Filter.
