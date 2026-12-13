@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package filter implements file path and language allow/deny lists.
 package filter
 
@@ -5,7 +9,7 @@ import (
 	"fmt"
 	"strings"
 
-	"bloc/internal/glob"
+	"github.com/black-desk/bloc/internal/glob"
 )
 
 // Options configures a Filter.
@@ -135,4 +139,3 @@ func normalizePath(p string) string {
 	p = strings.TrimPrefix(p, "/")
 	return p
 }
-

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package main
 
 import (
@@ -10,13 +14,13 @@ import (
 	"strings"
 	"sync"
 
-	"bloc/internal/analyzer"
-	"bloc/internal/blame"
-	"bloc/internal/config"
-	"bloc/internal/filter"
-	"bloc/internal/gitrepo"
-	"bloc/internal/progress"
-	"bloc/internal/report"
+	"github.com/black-desk/bloc/internal/analyzer"
+	"github.com/black-desk/bloc/internal/blame"
+	"github.com/black-desk/bloc/internal/config"
+	"github.com/black-desk/bloc/internal/filter"
+	"github.com/black-desk/bloc/internal/gitrepo"
+	"github.com/black-desk/bloc/internal/progress"
+	"github.com/black-desk/bloc/internal/report"
 )
 
 func main() {

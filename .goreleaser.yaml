@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+version: 2
+release:
+  prerelease: auto
+builds:
+  - main: ./cmd/bloc
+    env:
+      - CGO_ENABLED=0
+    binary: bloc
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/black-desk/bloc/internal/config.Version=v{{.Version}}
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - amd64
+      - arm64

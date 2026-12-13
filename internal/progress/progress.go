@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package progress renders a lightweight, thread-safe single-line terminal
 // progress bar to an io.Writer (typically stderr).
 package progress
