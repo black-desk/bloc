@@ -2,18 +2,18 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package config holds bloc's command line and YAML configuration.
+// Package config holds bloc's Cobra/Viper command line and YAML configuration.
 package config
 
 import (
-	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+	"github.com/spf13/viper"
 )
 
 // Version is the bloc version (overridden at build time via -ldflags).
@@ -21,208 +21,167 @@ var Version = "dev"
 
 // Config is the fully merged configuration.
 type Config struct {
-	Repo   string
-	Ref    string
-	GitBin string
+	Repo   string `mapstructure:"repo"`
+	Ref    string `mapstructure:"ref"`
+	GitBin string `mapstructure:"git"`
 
-	Authors      []string
-	AuthorsFiles []string
+	Authors      []string `mapstructure:"author"`
+	AuthorsFiles []string `mapstructure:"authors-file"`
 
-	IgnoreRevsFiles     []string
-	IgnoreRevs          []string
-	NoAutoIgnoreRevs    bool
-	ExcludeCommits      []string
-	ExcludeCommitsFiles []string
+	IgnoreRevsFiles     []string `mapstructure:"ignore-revs-file"`
+	IgnoreRevs          []string `mapstructure:"ignore-rev"`
+	NoAutoIgnoreRevs    bool     `mapstructure:"no-auto-ignore-revs"`
+	ExcludeCommits      []string `mapstructure:"exclude-commit"`
+	ExcludeCommitsFiles []string `mapstructure:"exclude-commits-file"`
 
-	Include      []string
-	Exclude      []string
-	IncludeFrom  []string
-	ExcludeFrom  []string
-	FilesFrom    []string
-	IncludeLangs []string
-	ExcludeLangs []string
+	Include      []string `mapstructure:"include"`
+	Exclude      []string `mapstructure:"exclude"`
+	IncludeFrom  []string `mapstructure:"include-from"`
+	ExcludeFrom  []string `mapstructure:"exclude-from"`
+	FilesFrom    []string `mapstructure:"files-from"`
+	IncludeLangs []string `mapstructure:"include-lang"`
+	ExcludeLangs []string `mapstructure:"exclude-lang"`
 
-	ByFile   bool
-	ByAuthor bool
-	JSON     bool
-	Output   string
-	Jobs     int
+	ByFile   bool   `mapstructure:"by-file"`
+	ByAuthor bool   `mapstructure:"by-author"`
+	JSON     bool   `mapstructure:"json"`
+	Output   string `mapstructure:"output"`
+	Jobs     int    `mapstructure:"jobs"`
 
-	ConfigPath  string
-	NoConfig    bool
-	Verbose     bool
-	NoProgress  bool
-	NoPrefilter bool
-	Version     bool
-
-	// BaseDir is the directory relative paths in list files are resolved
-	// against. It is set by main after the repository root is known.
-	BaseDir string
-
-	set map[string]bool
+	ConfigPath  string `mapstructure:"config"`
+	NoConfig    bool   `mapstructure:"no-config"`
+	Verbose     bool   `mapstructure:"verbose"`
+	NoProgress  bool   `mapstructure:"no-progress"`
+	NoPrefilter bool   `mapstructure:"no-prefilter"`
 }
 
-// FileConfig is the subset of Config that can be set in .bloc.yaml.
-type FileConfig struct {
-	Ref                 string   `yaml:"ref"`
-	Authors             []string `yaml:"authors"`
-	AuthorsFiles        []string `yaml:"authors_files"`
-	AuthorsFile         string   `yaml:"authors_file"`
-	IgnoreRevsFiles     []string `yaml:"ignore_revs_files"`
-	IgnoreRevsFile      string   `yaml:"ignore_revs_file"`
-	IgnoreRevs          []string `yaml:"ignore_revs"`
-	NoAutoIgnoreRevs    bool     `yaml:"no_auto_ignore_revs"`
-	ExcludeCommits      []string `yaml:"exclude_commits"`
-	ExcludeCommitsFiles []string `yaml:"exclude_commits_files"`
-	ExcludeCommitsFile  string   `yaml:"exclude_commits_file"`
-	Include             []string `yaml:"include"`
-	Exclude             []string `yaml:"exclude"`
-	IncludeFrom         []string `yaml:"include_from"`
-	ExcludeFrom         []string `yaml:"exclude_from"`
-	FilesFrom           []string `yaml:"files_from"`
-	IncludeLangs        []string `yaml:"include_langs"`
-	ExcludeLangs        []string `yaml:"exclude_langs"`
-	ByFile              bool     `yaml:"by_file"`
-	ByAuthor            bool     `yaml:"by_author"`
-	JSON                bool     `yaml:"json"`
-	Output              string   `yaml:"output"`
-	Jobs                int      `yaml:"jobs"`
-	Git                 string   `yaml:"git"`
-	NoPrefilter         bool     `yaml:"no_prefilter"`
-	NoProgress          bool     `yaml:"no_progress"`
+// BindFlags registers all CLI flags on cmd. Every flag is automatically
+// available in YAML config files via Viper.
+func BindFlags(cmd *cobra.Command) {
+	f := cmd.Flags()
+	f.String("repo", ".", "git repository path (default: current directory)")
+	f.String("ref", "HEAD", "git revision to analyze")
+	f.StringSlice("author", nil, "author email pattern that counts as self-developed, supports * and ? wildcards (e.g. me@corp.com, *@corp.com, @corp.com; repeatable, comma separated)")
+	f.StringArray("authors-file", nil, "file with one author email pattern per line (repeatable)")
+	f.StringArray("ignore-revs-file", nil, "git blame ignore-revs file (repeatable)")
+	f.StringArray("ignore-rev", nil, "revision to ignore in blame (repeatable)")
+	f.Bool("no-auto-ignore-revs", false, "do not auto-load .git-blame-ignore-revs")
+	f.StringArray("exclude-commit", nil, "commit whose lines are never self-developed (repeatable)")
+	f.StringArray("exclude-commits-file", nil, "file with one excluded commit per line (repeatable)")
+	f.StringArray("include", nil, "include only files matching this glob (repeatable)")
+	f.StringArray("exclude", nil, "exclude files matching this glob (repeatable)")
+	f.StringArray("include-from", nil, "file with include globs, one per line (repeatable)")
+	f.StringArray("exclude-from", nil, "file with exclude globs, one per line (repeatable)")
+	f.StringArray("files-from", nil, "file with exact paths to analyze, one per line (repeatable)")
+	f.StringSlice("include-lang", nil, "only analyze these languages (repeatable, comma separated)")
+	f.StringSlice("exclude-lang", nil, "skip these languages (repeatable, comma separated)")
+	f.Bool("by-file", false, "report per-file results")
+	f.Bool("by-author", false, "report per-author breakdown for matched authors")
+	f.Bool("json", false, "output JSON")
+	f.String("output", "-", "write the report to this file instead of stdout")
+	f.Int("jobs", 0, "number of parallel git blame workers (default: min(NumCPU, 8))")
+	f.String("git", "git", "path to the git executable")
+	f.String("config", "", "explicit config file path")
+	f.Bool("no-config", false, "do not read any config file (repo or XDG)")
+	f.Bool("verbose", false, "print more diagnostics")
+	f.Bool("no-progress", false, "disable terminal progress bar")
+	f.Bool("no-prefilter", false, "disable git log author prefiltering (blame all files)")
 }
 
-type stringSlice []string
+// Load binds flags to Viper, optionally loads the highest-priority config file
+// (repo or XDG), and unmarshals the merged Config.
+func Load(flags *pflag.FlagSet, repoRoot string) (*Config, error) {
+	v := viper.New()
+	if err := v.BindPFlags(flags); err != nil {
+		return nil, err
+	}
 
-func (s *stringSlice) String() string { return strings.Join(*s, ",") }
-
-func (s *stringSlice) Set(v string) error {
-	*s = append(*s, v)
-	return nil
-}
-
-type commaSlice []string
-
-func (s *commaSlice) String() string { return strings.Join(*s, ",") }
-
-func (s *commaSlice) Set(v string) error {
-	for _, p := range strings.Split(v, ",") {
-		p = strings.TrimSpace(p)
-		if p != "" {
-			*s = append(*s, p)
+	cfgPath, err := FindConfigFile(repoRoot, v.GetString("config"), v.GetBool("no-config"))
+	if err != nil {
+		return nil, err
+	}
+	if cfgPath != "" {
+		v.SetConfigFile(cfgPath)
+		if err := v.ReadInConfig(); err != nil {
+			return nil, fmt.Errorf("parse %s: %w", cfgPath, err)
+		}
+		// Map common snake_case / plural YAML keys to their canonical flag names
+		// unless the CLI flag was explicitly set.
+		aliases := map[string]string{
+			"authors":               "author",
+			"authors_file":          "authors-file",
+			"authors_files":         "authors-file",
+			"ignore_revs_file":      "ignore-revs-file",
+			"ignore_revs_files":     "ignore-revs-file",
+			"ignore_revs":           "ignore-rev",
+			"no_auto_ignore_revs":   "no-auto-ignore-revs",
+			"exclude_commits":       "exclude-commit",
+			"exclude_commits_file":  "exclude-commits-file",
+			"exclude_commits_files": "exclude-commits-file",
+			"include_from":          "include-from",
+			"exclude_from":          "exclude-from",
+			"files_from":            "files-from",
+			"include_langs":         "include-lang",
+			"exclude_langs":         "exclude-lang",
+			"by_file":               "by-file",
+			"by_author":             "by-author",
+			"no_progress":           "no-progress",
+			"no_prefilter":          "no-prefilter",
+		}
+		for alias, target := range aliases {
+			if !v.IsSet(alias) {
+				continue
+			}
+			if f := flags.Lookup(target); f != nil && f.Changed {
+				continue
+			}
+			v.Set(target, v.Get(alias))
 		}
 	}
-	return nil
-}
 
-// Parse parses command line arguments. The returned bool is true when the
-// caller should exit successfully (help/version).
-func Parse(args []string, stdout, stderr io.Writer) (*Config, bool, error) {
-	cfg := &Config{
-		Repo:   ".",
-		Ref:    "HEAD",
-		GitBin: "git",
-		Jobs:   0,
-		Output: "-",
-		set:    map[string]bool{},
+	var cfg Config
+	if err := v.Unmarshal(&cfg); err != nil {
+		return nil, fmt.Errorf("decode config: %w", err)
 	}
+	// Use GetStringSlice for slice fields so both YAML scalar strings and lists
+	// (e.g. `authors_file: authors.txt` or `authors_file: [a.txt]`) work cleanly.
+	cfg.Authors = v.GetStringSlice("author")
+	cfg.AuthorsFiles = v.GetStringSlice("authors-file")
+	cfg.IgnoreRevsFiles = v.GetStringSlice("ignore-revs-file")
+	cfg.IgnoreRevs = v.GetStringSlice("ignore-rev")
+	cfg.ExcludeCommits = v.GetStringSlice("exclude-commit")
+	cfg.ExcludeCommitsFiles = v.GetStringSlice("exclude-commits-file")
+	cfg.Include = v.GetStringSlice("include")
+	cfg.Exclude = v.GetStringSlice("exclude")
+	cfg.IncludeFrom = v.GetStringSlice("include-from")
+	cfg.ExcludeFrom = v.GetStringSlice("exclude-from")
+	cfg.FilesFrom = v.GetStringSlice("files-from")
+	cfg.IncludeLangs = v.GetStringSlice("include-lang")
+	cfg.ExcludeLangs = v.GetStringSlice("exclude-lang")
 
-	fs := flag.NewFlagSet("bloc", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	fs.Usage = func() { usage(stderr, fs) }
-
-	var authors commaSlice
-	var authorsFiles stringSlice
-	var ignoreRevsFiles stringSlice
-	var ignoreRevs stringSlice
-	var excludeCommits stringSlice
-	var excludeCommitsFiles stringSlice
-	var include stringSlice
-	var exclude stringSlice
-	var includeFrom stringSlice
-	var excludeFrom stringSlice
-	var filesFrom stringSlice
-	var includeLangs commaSlice
-	var excludeLangs commaSlice
-
-	fs.StringVar(&cfg.Repo, "repo", ".", "git repository path (default: current directory)")
-	fs.StringVar(&cfg.Ref, "ref", "HEAD", "git revision to analyze")
-	fs.Var(&authors, "author", "author email pattern that counts as self-developed, supports * and ? wildcards (e.g. me@corp.com, *@corp.com, @corp.com; repeatable, comma separated)")
-	fs.Var(&authorsFiles, "authors-file", "file with one author email pattern per line (repeatable)")
-	fs.Var(&ignoreRevsFiles, "ignore-revs-file", "git blame ignore-revs file (repeatable)")
-	fs.Var(&ignoreRevs, "ignore-rev", "revision to ignore in blame (repeatable)")
-	fs.BoolVar(&cfg.NoAutoIgnoreRevs, "no-auto-ignore-revs", false, "do not auto-load .git-blame-ignore-revs")
-	fs.Var(&excludeCommits, "exclude-commit", "commit whose lines are never self-developed (repeatable)")
-	fs.Var(&excludeCommitsFiles, "exclude-commits-file", "file with one excluded commit per line (repeatable)")
-	fs.Var(&include, "include", "include only files matching this glob (repeatable)")
-	fs.Var(&exclude, "exclude", "exclude files matching this glob (repeatable)")
-	fs.Var(&includeFrom, "include-from", "file with include globs, one per line (repeatable)")
-	fs.Var(&excludeFrom, "exclude-from", "file with exclude globs, one per line (repeatable)")
-	fs.Var(&filesFrom, "files-from", "file with exact paths to analyze, one per line (repeatable)")
-	fs.Var(&includeLangs, "include-lang", "only analyze these languages (repeatable, comma separated)")
-	fs.Var(&excludeLangs, "exclude-lang", "skip these languages (repeatable, comma separated)")
-	fs.BoolVar(&cfg.ByFile, "by-file", false, "report per-file results")
-	fs.BoolVar(&cfg.ByAuthor, "by-author", false, "report per-author breakdown for matched authors")
-	fs.BoolVar(&cfg.JSON, "json", false, "output JSON")
-	fs.StringVar(&cfg.Output, "output", "-", "write the report to this file instead of stdout")
-	fs.IntVar(&cfg.Jobs, "jobs", 0, "number of parallel git blame workers (default: min(NumCPU, 8))")
-	fs.StringVar(&cfg.GitBin, "git", "git", "path to the git executable")
-	fs.StringVar(&cfg.ConfigPath, "config", "", "explicit config file path")
-	fs.BoolVar(&cfg.NoConfig, "no-config", false, "do not read any config file (repo or XDG)")
-	fs.BoolVar(&cfg.Verbose, "verbose", false, "print more diagnostics")
-	fs.BoolVar(&cfg.NoProgress, "no-progress", false, "disable terminal progress bar")
-	fs.BoolVar(&cfg.NoPrefilter, "no-prefilter", false, "disable git log author prefiltering (blame all files)")
-	fs.BoolVar(&cfg.Version, "version", false, "print version and exit")
-
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return nil, true, nil
+	// Resolve relative paths coming from the config file against the config
+	// file's directory (CLI flags remain relative to CWD).
+	if cfgPath != "" {
+		cfgDir := filepath.Dir(cfgPath)
+		resolveIfFromConfig := func(flagName string, xs []string) {
+			if f := flags.Lookup(flagName); f != nil && f.Changed {
+				return
+			}
+			for i, p := range xs {
+				if p != "" && !filepath.IsAbs(p) {
+					xs[i] = filepath.Join(cfgDir, p)
+				}
+			}
 		}
-		return nil, false, err
+		resolveIfFromConfig("authors-file", cfg.AuthorsFiles)
+		resolveIfFromConfig("ignore-revs-file", cfg.IgnoreRevsFiles)
+		resolveIfFromConfig("exclude-commits-file", cfg.ExcludeCommitsFiles)
+		resolveIfFromConfig("include-from", cfg.IncludeFrom)
+		resolveIfFromConfig("exclude-from", cfg.ExcludeFrom)
+		resolveIfFromConfig("files-from", cfg.FilesFrom)
 	}
-	if fs.NArg() > 0 {
-		return nil, false, fmt.Errorf("unexpected positional arguments: %s", strings.Join(fs.Args(), " "))
-	}
-	if cfg.Version {
-		fmt.Fprintf(stdout, "bloc %s\n", Version)
-		return nil, true, nil
-	}
-	cfg.Authors = authors
-	cfg.AuthorsFiles = authorsFiles
-	cfg.IgnoreRevsFiles = ignoreRevsFiles
-	cfg.IgnoreRevs = ignoreRevs
-	cfg.ExcludeCommits = excludeCommits
-	cfg.ExcludeCommitsFiles = excludeCommitsFiles
-	cfg.Include = include
-	cfg.Exclude = exclude
-	cfg.IncludeFrom = includeFrom
-	cfg.ExcludeFrom = excludeFrom
-	cfg.FilesFrom = filesFrom
-	cfg.IncludeLangs = includeLangs
-	cfg.ExcludeLangs = excludeLangs
 
-	fs.Visit(func(f *flag.Flag) { cfg.set[f.Name] = true })
-	return cfg, false, nil
-}
-
-func usage(w io.Writer, fs *flag.FlagSet) {
-	fmt.Fprintf(w, `bloc %s - count self-developed lines of code
-
-Usage:
-  bloc [options]
-
-bloc uses scc's language & line-classification engine together with git blame
-to determine, per line, whether the author's email domain belongs to one of
-the target domains.
-
-Examples:
-  bloc --author '*@corp.com'
-  bloc --author me@black-desk.cn --author '*@corp.com.cn' --ignore-revs-file .git-blame-ignore-revs
-  bloc --author '@corp.com' --exclude-commits-file vendor-commits.txt --by-file --json
-
-Options:
-`, Version)
-	fs.PrintDefaults()
+	return &cfg, nil
 }
 
 // FindConfigFile returns the single highest-priority config file to use, or ""
@@ -279,96 +238,6 @@ func FindConfigFile(repoRoot, explicit string, noConfig bool) (string, error) {
 		}
 	}
 	return "", nil
-}
-
-// LoadFile reads a YAML config file.
-func LoadFile(path string) (*FileConfig, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var fc FileConfig
-	if err := yaml.Unmarshal(data, &fc); err != nil {
-		return nil, fmt.Errorf("parse %s: %w", path, err)
-	}
-	if fc.AuthorsFile != "" {
-		fc.AuthorsFiles = append(fc.AuthorsFiles, fc.AuthorsFile)
-	}
-	if fc.IgnoreRevsFile != "" {
-		fc.IgnoreRevsFiles = append(fc.IgnoreRevsFiles, fc.IgnoreRevsFile)
-	}
-	if fc.ExcludeCommitsFile != "" {
-		fc.ExcludeCommitsFiles = append(fc.ExcludeCommitsFiles, fc.ExcludeCommitsFile)
-	}
-
-	cfgDir := filepath.Dir(path)
-	resolveSlice := func(xs []string) {
-		for i, p := range xs {
-			if p != "" && !filepath.IsAbs(p) {
-				xs[i] = filepath.Join(cfgDir, p)
-			}
-		}
-	}
-	resolveSlice(fc.AuthorsFiles)
-	resolveSlice(fc.IgnoreRevsFiles)
-	resolveSlice(fc.ExcludeCommitsFiles)
-	resolveSlice(fc.IncludeFrom)
-	resolveSlice(fc.ExcludeFrom)
-	resolveSlice(fc.FilesFrom)
-
-	return &fc, nil
-}
-
-// Merge overlays CLI values (cfg) on top of file values (fc). CLI scalar flags
-// win; list values are appended (union).
-func Merge(cfg *Config, fc *FileConfig) {
-	if fc == nil {
-		return
-	}
-	if !cfg.set["ref"] && fc.Ref != "" {
-		cfg.Ref = fc.Ref
-	}
-	if !cfg.set["no-auto-ignore-revs"] {
-		cfg.NoAutoIgnoreRevs = fc.NoAutoIgnoreRevs
-	}
-	if !cfg.set["by-file"] {
-		cfg.ByFile = fc.ByFile
-	}
-	if !cfg.set["by-author"] {
-		cfg.ByAuthor = fc.ByAuthor
-	}
-	if !cfg.set["json"] {
-		cfg.JSON = fc.JSON
-	}
-	if !cfg.set["jobs"] && fc.Jobs > 0 {
-		cfg.Jobs = fc.Jobs
-	}
-	if !cfg.set["git"] && fc.Git != "" {
-		cfg.GitBin = fc.Git
-	}
-	if !cfg.set["output"] && fc.Output != "" {
-		cfg.Output = fc.Output
-	}
-	if !cfg.set["no-prefilter"] {
-		cfg.NoPrefilter = fc.NoPrefilter
-	}
-	if !cfg.set["no-progress"] {
-		cfg.NoProgress = fc.NoProgress
-	}
-
-	cfg.Authors = append(cfg.Authors, fc.Authors...)
-	cfg.AuthorsFiles = append(cfg.AuthorsFiles, fc.AuthorsFiles...)
-	cfg.IgnoreRevsFiles = append(cfg.IgnoreRevsFiles, fc.IgnoreRevsFiles...)
-	cfg.IgnoreRevs = append(cfg.IgnoreRevs, fc.IgnoreRevs...)
-	cfg.ExcludeCommits = append(cfg.ExcludeCommits, fc.ExcludeCommits...)
-	cfg.ExcludeCommitsFiles = append(cfg.ExcludeCommitsFiles, fc.ExcludeCommitsFiles...)
-	cfg.Include = append(cfg.Include, fc.Include...)
-	cfg.Exclude = append(cfg.Exclude, fc.Exclude...)
-	cfg.IncludeFrom = append(cfg.IncludeFrom, fc.IncludeFrom...)
-	cfg.ExcludeFrom = append(cfg.ExcludeFrom, fc.ExcludeFrom...)
-	cfg.FilesFrom = append(cfg.FilesFrom, fc.FilesFrom...)
-	cfg.IncludeLangs = append(cfg.IncludeLangs, fc.IncludeLangs...)
-	cfg.ExcludeLangs = append(cfg.ExcludeLangs, fc.ExcludeLangs...)
 }
 
 // ReadListFile reads a newline separated list. '#' starts a comment and blank
