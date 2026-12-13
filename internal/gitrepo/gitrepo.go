@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package gitrepo wraps git CLI operations needed by bloc.
 package gitrepo
 
@@ -13,7 +17,7 @@ import (
 	"strings"
 	"sync"
 
-	"bloc/internal/blame"
+	"github.com/black-desk/bloc/internal/blame"
 )
 
 // Repo represents a git repository (working tree or bare).
@@ -147,8 +151,8 @@ func commitGraphHasBloom(path string) bool {
 
 // PrefilterHooks provides optional progress callbacks for PrefilterCandidatePaths.
 type PrefilterHooks struct {
-	OnCommit      func()
-	OnLogDone     func()
+	OnCommit  func()
+	OnLogDone func()
 	// OnRenameStart is called before rename tracing. When total > 0, progress
 	// is determinate (rev-list per path); when total == 0, progress is
 	// indeterminate (single-pass git log --diff-filter=R).
@@ -208,42 +212,42 @@ func (r *Repo) PrefilterCandidatePaths(
 			tok = tok[:len(tok)-1]
 		}
 		if len(tok) > 0 {
-		s := string(tok)
-		for {
-			trimmed := strings.TrimLeft(s, "\r\n")
-			if !strings.HasPrefix(trimmed, "COMMIT:") {
-				break
-			}
-			rest := trimmed[len("COMMIT:"):]
+			s := string(tok)
+			for {
+				trimmed := strings.TrimLeft(s, "\r\n")
+				if !strings.HasPrefix(trimmed, "COMMIT:") {
+					break
+				}
+				rest := trimmed[len("COMMIT:"):]
 				var header string
-			if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
+				if nl := strings.IndexByte(rest, '\n'); nl >= 0 {
 					header = strings.TrimSpace(rest[:nl])
-				s = strings.TrimLeft(rest[nl+1:], "\r\n")
-			} else {
+					s = strings.TrimLeft(rest[nl+1:], "\r\n")
+				} else {
 					header = strings.TrimSpace(rest)
-				s = ""
-			}
+					s = ""
+				}
 				if header != "" {
 					_, skipCur = skipCommits[header]
 					if !skipCur {
 						matchedCommits = append(matchedCommits, header)
 					}
 				}
-			if hooks != nil && hooks.OnCommit != nil {
-				hooks.OnCommit()
+				if hooks != nil && hooks.OnCommit != nil {
+					hooks.OnCommit()
+				}
+				if s == "" {
+					break
+				}
 			}
-			if s == "" {
-				break
+			s = strings.TrimLeft(s, "\r\n")
+			if !skipCur && s != "" {
+				if _, ok := headPaths[s]; ok {
+					candidates[s] = struct{}{}
+				} else {
+					missing[s] = struct{}{}
+				}
 			}
-		}
-		s = strings.TrimLeft(s, "\r\n")
-		if !skipCur && s != "" {
-			if _, ok := headPaths[s]; ok {
-				candidates[s] = struct{}{}
-			} else {
-				missing[s] = struct{}{}
-			}
-		}
 		}
 		if rerr == io.EOF {
 			break

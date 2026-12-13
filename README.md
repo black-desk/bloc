@@ -1,54 +1,94 @@
+<!--
+SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
 # bloc
 
-`bloc`（blame + scc）用于统计 Git 仓库中的**自研代码行数**，按语言或按文件输出总计与自研的 **空白行（Blank）/ 注释行（Comment）/ 代码行（Code）**。
+[![checks][badge-shields-io-checks]][actions]
+[![commit activity][badge-shields-io-commit-activity]][commits]
+[![release date][badge-shields-io-release-date]][releases]
 
-## 自研口径
+[badge-shields-io-checks]:
+  https://img.shields.io/github/check-runs/black-desk/bloc/master
+[actions]: https://github.com/black-desk/bloc/actions
+[badge-shields-io-commit-activity]:
+  https://img.shields.io/github/commit-activity/w/black-desk/bloc/master
+[commits]: https://github.com/black-desk/bloc/commits/master
+[badge-shields-io-release-date]:
+  https://img.shields.io/github/release-date/black-desk/bloc
+[releases]: https://github.com/black-desk/bloc/releases
 
-- 文件类型识别与逐行空白行 / 注释行 / 代码行判定直接内置 `scc`（`github.com/boyter/scc/v3/processor`）的确定性有限状态机，无启发式对齐、无需物化临时目录。
-- 对每一行执行 `git blame --porcelain`，取 author email（遵循仓库 `.mailmap`）；匹配任一目标邮箱模式即计为自研（支持精确邮箱、`*`/`?` 通配符，以及 `@corp.com` 简写）。
+en | [zh_CN](README.zh_CN.md)
 
-## 两种排除/忽略机制（可同时使用）
+`bloc` (blame + LOC) counts **in-house / author-attributed lines of code** in a
+Git repository, reporting total and matched **Code / Comment / Blank** lines by
+language, by file, and by author.
 
-1. **忽略格式化等 commit（`--ignore-rev` / `--ignore-revs-file`）**
-   - 传给 `git blame --ignore-revs-file`，将修改行回溯归属到上一个修改者。
-   - 默认自动加载仓库根目录 `.git-blame-ignore-revs` 及 `git config blame.ignoreRevsFile`（可用 `--no-auto-ignore-revs` 关闭）。
-   - **初始提交 / 新增行限制**：`git blame` 无法将 root commit 或被忽略 commit 新增的行回溯到更早提交，这些行仍归属该 commit。`bloc` 会在报告中提示 `ignored_revision_lines` 数量；若需排除初始导入提交，请使用 `--exclude-commit`。
-2. **排除指定 commit（`--exclude-commit` / `--exclude-commits-file`）**
-   - 适用于以公司员工身份提交、但实际为开源组件引入或上游同步的 commit。
-   - 凡 blame 归属到这些 commit 的行，无论 author email 是否匹配目标域名，均不计为自研。
+## How It Works
 
-## 环境要求与部署
+- **Line classification**: embeds [`scc`](https://github.com/boyter/scc)'s
+  deterministic byte-level state machine for language detection and per-line
+  `Code` / `Comment` / `Blank` classification, streaming blobs directly from
+  `git cat-file --batch` in memory.
+- **Attribution**: runs `git blame --porcelain` per candidate file (respecting
+  `.mailmap`), matching each line's author email against `--author` patterns
+  (exact email, `*`/`?` globs, or `@domain` shorthand).
+- **Fast prefiltering**: uses `git log --use-mailmap --author=...` plus rename
+  tracking (automatically leveraging `--changed-paths` commit-graph Bloom
+  filters when available) so large upstream forks like the Linux kernel finish
+  in seconds.
 
-- 运行时依赖：**仅 `git`**（无需安装 `cloc` 或 Perl）。
-- 编译为单文件静态二进制：
+## Ignoring & Excluding Commits
+
+Both mechanisms can be used together:
+
+1. **Ignore formatting commits (`--ignore-rev` / `--ignore-revs-file`)**:
+   passed to `git blame --ignore-revs-file` to reattribute modified lines to
+   previous authors. Automatically loads `.git-blame-ignore-revs` and
+   `git config blame.ignoreRevsFile` unless `--no-auto-ignore-revs` is set.
+2. **Exclude commits (`--exclude-commit` / `--exclude-commits-file`)**:
+   lines attributed to these commits are never counted as matched, regardless of
+   author email (useful for vendor/upstream imports committed by employees).
+
+## Build & Test
+
+Runtime dependency: **`git` only**.
 
 ```bash
 make build
+make test
 ```
 
-## 用法示例
+## Usage
 
 ```bash
-# 精确匹配个人邮箱或通配符匹配域名
-./bloc --author me@black-desk.cn --author '*@corp.com'
+# Match personal emails or domain wildcards
+bloc --author me@black-desk.cn --author '@corp.com'
 
-# 忽略格式化 commit + 排除员工提交的上游/开源引入 commit
-./bloc --author '@corp.com' \
+# Ignore formatting commits and exclude vendor import commits
+bloc --author '@corp.com' \
   --ignore-revs-file .git-blame-ignore-revs \
   --exclude-commits-file vendor-commits.txt
 
-# 关闭 git log 预筛（全量 blame 对照）
-./bloc --author '@corp.com' --no-prefilter
-
-# 文件黑白名单、按文件/按作者输出 JSON
-./bloc --author '@corp.com' \
+# Per-file & per-author JSON output with glob filters
+bloc --author '@corp.com' \
   --include 'src/**/*.{c,h,go}' \
   --exclude '**/vendor/**' \
   --by-file --by-author --json
 ```
 
-支持配置文件，按以下优先级查找并仅加载第一个存在的文件（可用 `--no-config` 禁用）：
+## Configuration (XDG)
+
+`bloc` loads the first existing configuration file in priority order (disable
+with `--no-config`):
+
 1. `--config <path>`
-2. `<repo>/.bloc.yaml` / `<repo>/.bloc.yml`
-3. `$XDG_CONFIG_HOME/bloc/config.yaml` / `config.yml`（默认 `~/.config`）
-4. `$XDG_CONFIG_DIRS/bloc/config.yaml` / `config.yml`（默认 `/etc/xdg`，按列表从左到右优先）
+2. `<repo>/.bloc.yaml`, `<repo>/.bloc.yml`
+3. `$XDG_CONFIG_HOME/bloc/config.yaml`, `config.yml` (default `~/.config`)
+4. `$XDG_CONFIG_DIRS/bloc/config.yaml`, `config.yml` (default `/etc/xdg`)
+
+## License
+
+[GPL-3.0-or-later](LICENSE)

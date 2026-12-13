@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package config holds bloc's command line and YAML configuration.
 package config
 
@@ -12,8 +16,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Version is the bloc version.
-const Version = "0.1.0"
+// Version is the bloc version (overridden at build time via -ldflags).
+var Version = "dev"
 
 // Config is the fully merged configuration.
 type Config struct {
@@ -24,10 +28,10 @@ type Config struct {
 	Authors      []string
 	AuthorsFiles []string
 
-	IgnoreRevsFiles    []string
-	IgnoreRevs         []string
-	NoAutoIgnoreRevs   bool
-	ExcludeCommits     []string
+	IgnoreRevsFiles     []string
+	IgnoreRevs          []string
+	NoAutoIgnoreRevs    bool
+	ExcludeCommits      []string
 	ExcludeCommitsFiles []string
 
 	Include      []string
@@ -41,15 +45,15 @@ type Config struct {
 	ByFile   bool
 	ByAuthor bool
 	JSON     bool
-	Output string
-	Jobs    int
+	Output   string
+	Jobs     int
 
-	ConfigPath string
-	NoConfig   bool
-	Verbose    bool
-	NoProgress bool
+	ConfigPath  string
+	NoConfig    bool
+	Verbose     bool
+	NoProgress  bool
 	NoPrefilter bool
-	Version    bool
+	Version     bool
 
 	// BaseDir is the directory relative paths in list files are resolved
 	// against. It is set by main after the repository root is known.
@@ -60,32 +64,32 @@ type Config struct {
 
 // FileConfig is the subset of Config that can be set in .bloc.yaml.
 type FileConfig struct {
-	Ref                string   `yaml:"ref"`
-	Authors            []string `yaml:"authors"`
-	AuthorsFiles       []string `yaml:"authors_files"`
-	AuthorsFile        string   `yaml:"authors_file"`
-	IgnoreRevsFiles    []string `yaml:"ignore_revs_files"`
-	IgnoreRevsFile     string   `yaml:"ignore_revs_file"`
-	IgnoreRevs         []string `yaml:"ignore_revs"`
-	NoAutoIgnoreRevs   bool     `yaml:"no_auto_ignore_revs"`
-	ExcludeCommits     []string `yaml:"exclude_commits"`
+	Ref                 string   `yaml:"ref"`
+	Authors             []string `yaml:"authors"`
+	AuthorsFiles        []string `yaml:"authors_files"`
+	AuthorsFile         string   `yaml:"authors_file"`
+	IgnoreRevsFiles     []string `yaml:"ignore_revs_files"`
+	IgnoreRevsFile      string   `yaml:"ignore_revs_file"`
+	IgnoreRevs          []string `yaml:"ignore_revs"`
+	NoAutoIgnoreRevs    bool     `yaml:"no_auto_ignore_revs"`
+	ExcludeCommits      []string `yaml:"exclude_commits"`
 	ExcludeCommitsFiles []string `yaml:"exclude_commits_files"`
-	ExcludeCommitsFile string   `yaml:"exclude_commits_file"`
-	Include            []string `yaml:"include"`
-	Exclude            []string `yaml:"exclude"`
-	IncludeFrom        []string `yaml:"include_from"`
-	ExcludeFrom        []string `yaml:"exclude_from"`
-	FilesFrom          []string `yaml:"files_from"`
-	IncludeLangs       []string `yaml:"include_langs"`
-	ExcludeLangs       []string `yaml:"exclude_langs"`
-	ByFile             bool     `yaml:"by_file"`
-	ByAuthor           bool     `yaml:"by_author"`
-	JSON               bool     `yaml:"json"`
-	Output             string   `yaml:"output"`
-	Jobs               int      `yaml:"jobs"`
-	Git                string   `yaml:"git"`
-	NoPrefilter        bool     `yaml:"no_prefilter"`
-	NoProgress         bool     `yaml:"no_progress"`
+	ExcludeCommitsFile  string   `yaml:"exclude_commits_file"`
+	Include             []string `yaml:"include"`
+	Exclude             []string `yaml:"exclude"`
+	IncludeFrom         []string `yaml:"include_from"`
+	ExcludeFrom         []string `yaml:"exclude_from"`
+	FilesFrom           []string `yaml:"files_from"`
+	IncludeLangs        []string `yaml:"include_langs"`
+	ExcludeLangs        []string `yaml:"exclude_langs"`
+	ByFile              bool     `yaml:"by_file"`
+	ByAuthor            bool     `yaml:"by_author"`
+	JSON                bool     `yaml:"json"`
+	Output              string   `yaml:"output"`
+	Jobs                int      `yaml:"jobs"`
+	Git                 string   `yaml:"git"`
+	NoPrefilter         bool     `yaml:"no_prefilter"`
+	NoProgress          bool     `yaml:"no_progress"`
 }
 
 type stringSlice []string

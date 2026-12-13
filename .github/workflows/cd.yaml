@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Continuous deployment
+
+on:
+  workflow_call:
+
+jobs:
+  goreleaser:
+    concurrency:
+      group: bloc-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: black-desk/workflows/goreleaser@master

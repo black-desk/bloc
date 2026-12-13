@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Chen Linxuan <me@black-desk.cn>
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package report aggregates per-file self-developed line counts and renders
 // text, JSON, and CSV reports.
 package report
