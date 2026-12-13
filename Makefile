@@ -15,7 +15,7 @@ GO_LDFLAGS ?=
 GO_MAIN_PACKAGE_DIR = ./cmd/gbc
 BINARY = gbc
 
-PROJECT_VERSION = 0.1.0-rc.1
+PROJECT_VERSION = 0.1.0-rc.2
 PROJECT_GIT_DESCRIBE = $(shell git describe --tags --match 'v*' --long --dirty 2>/dev/null || echo v0.0.0-0-g$(shell git rev-parse --short HEAD 2>/dev/null || echo unknown))
 PROJECT_SEMVER = $(shell \
 	printf '%s\n' "$(PROJECT_GIT_DESCRIBE)" | \
