@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package glob implements the small gitignore-like glob dialect used by bloc
+// Package glob implements the small gitignore-like glob dialect used by gbc
 // for include/exclude file filters.
 //
 // Patterns without a slash are matched against the file's base name. Patterns

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package config holds bloc's Cobra/Viper command line and YAML configuration.
+// Package config holds gbc's Cobra/Viper command line and YAML configuration.
 package config
 
 import (
@@ -16,7 +16,7 @@ import (
 	"github.com/spf13/viper"
 )
 
-// Version is the bloc version (overridden at build time via -ldflags).
+// Version is the gbc version (overridden at build time via -ldflags).
 var Version = "dev"
 
 // Config is the fully merged configuration.
@@ -165,9 +165,9 @@ func Load(flags *pflag.FlagSet, repoRoot string) (*Config, error) {
 // FindConfigFile returns the single highest-priority config file to use, or ""
 // when none exists (or noConfig is true). Search order (highest to lowest):
 //  1. explicit --config path
-//  2. <repoRoot>/.bloc.yaml, <repoRoot>/.bloc.yml
-//  3. $XDG_CONFIG_HOME/bloc/config.yaml, config.yml (default ~/.config)
-//  4. each dir in $XDG_CONFIG_DIRS/bloc/config.yaml, config.yml (default /etc/xdg)
+//  2. <repoRoot>/.gbc.yaml, <repoRoot>/.gbc.yml
+//  3. $XDG_CONFIG_HOME/gbc/config.yaml, config.yml (default ~/.config)
+//  4. each dir in $XDG_CONFIG_DIRS/gbc/config.yaml, config.yml (default /etc/xdg)
 func FindConfigFile(repoRoot, explicit string, noConfig bool) (string, error) {
 	if noConfig {
 		return "", nil
@@ -180,7 +180,7 @@ func FindConfigFile(repoRoot, explicit string, noConfig bool) (string, error) {
 	}
 
 	var candidates []string
-	for _, name := range []string{".bloc.yaml", ".bloc.yml"} {
+	for _, name := range []string{".gbc.yaml", ".gbc.yml"} {
 		candidates = append(candidates, filepath.Join(repoRoot, name))
 	}
 
@@ -192,7 +192,7 @@ func FindConfigFile(repoRoot, explicit string, noConfig bool) (string, error) {
 	}
 	if xdgHome != "" {
 		for _, name := range []string{"config.yaml", "config.yml"} {
-			candidates = append(candidates, filepath.Join(xdgHome, "bloc", name))
+			candidates = append(candidates, filepath.Join(xdgHome, "gbc", name))
 		}
 	}
 
@@ -206,7 +206,7 @@ func FindConfigFile(repoRoot, explicit string, noConfig bool) (string, error) {
 			continue
 		}
 		for _, name := range []string{"config.yaml", "config.yml"} {
-			candidates = append(candidates, filepath.Join(dir, "bloc", name))
+			candidates = append(candidates, filepath.Join(dir, "gbc", name))
 		}
 	}
 
