@@ -21,6 +21,7 @@ import (
 	"github.com/black-desk/bloc/internal/gitrepo"
 	"github.com/black-desk/bloc/internal/progress"
 	"github.com/black-desk/bloc/internal/report"
+	"github.com/spf13/cobra"
 )
 
 func main() {
@@ -28,57 +29,75 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
-	cfg, exitOK, err := config.Parse(args, stdout, stderr)
-	if err != nil {
-		fmt.Fprintf(stderr, "bloc: %v\n", err)
-		return 2
+	exitCode := 0
+	cmd := &cobra.Command{
+		Use:           "bloc",
+		Short:         "Count author-attributed lines of code in a Git repository",
+		Version:       config.Version,
+		Args:          cobra.NoArgs,
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			repoPath, _ := cmd.Flags().GetString("repo")
+			gitBin, _ := cmd.Flags().GetString("git")
+			repo, err := gitrepo.Open(repoPath, gitBin)
+			if err != nil {
+				exitCode = 1
+				return err
+			}
+			cfg, err := config.Load(cmd.Flags(), repo.Root)
+			if err != nil {
+				exitCode = 1
+				return err
+			}
+			// Re-open repo if config file overrode repo or git binary.
+			if cfg.Repo != repoPath || cfg.GitBin != gitBin {
+				repo, err = gitrepo.Open(cfg.Repo, cfg.GitBin)
+				if err != nil {
+					exitCode = 1
+					return err
+				}
+			}
+			code, err := execute(cfg, repo, stdout, stderr)
+			exitCode = code
+			return err
+		},
 	}
-	if exitOK {
-		return 0
-	}
+	cmd.SetOut(stdout)
+	cmd.SetErr(stderr)
+	cmd.SetArgs(args)
+	config.BindFlags(cmd)
 
-	repo, err := gitrepo.Open(cfg.Repo, cfg.GitBin)
-	if err != nil {
-		fmt.Fprintf(stderr, "bloc: %v\n", err)
-		return 1
-	}
-	cfg.BaseDir = repo.Root
-
-	cfgPath, err := config.FindConfigFile(repo.Root, cfg.ConfigPath, cfg.NoConfig)
-	if err != nil {
-		fmt.Fprintf(stderr, "bloc: %v\n", err)
-		return 1
-	}
-	if cfgPath != "" {
-		fc, err := config.LoadFile(cfgPath)
-		if err != nil {
-			fmt.Fprintf(stderr, "bloc: %v\n", err)
-			return 1
+	if err := cmd.Execute(); err != nil {
+		if exitCode == 0 {
+			exitCode = 2
 		}
-		config.Merge(cfg, fc)
+		fmt.Fprintf(stderr, "bloc: %v\n", err)
+		return exitCode
 	}
+	return exitCode
+}
+
+func execute(cfg *config.Config, repo *gitrepo.Repo, stdout, stderr io.Writer) (int, error) {
 
 	// Collect author email patterns.
 	authors := append([]string(nil), cfg.Authors...)
 	for _, af := range cfg.AuthorsFiles {
 		items, err := config.ReadListFile(af)
 		if err != nil {
-			fmt.Fprintf(stderr, "bloc: authors file %s: %v\n", af, err)
-			return 1
+			return 1, fmt.Errorf("authors file %s: %w", af, err)
 		}
 		authors = append(authors, items...)
 	}
 	if len(authors) == 0 {
-		fmt.Fprintf(stderr, "bloc: at least one --author or --authors-file is required\n")
-		return 2
+		return 2, fmt.Errorf("at least one --author or --authors-file is required")
 	}
 	matcher := blame.NewEmailMatcher(authors)
 
 	// Resolve target ref.
 	commitSHA, err := repo.ResolveRef(cfg.Ref)
 	if err != nil {
-		fmt.Fprintf(stderr, "bloc: %v\n", err)
-		return 1
+		return 1, err
 	}
 
 	hasCommitGraph := repo.HasCommitGraph()
@@ -91,8 +110,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, f := range cfg.IncludeFrom {
 		items, err := config.ReadListFile(f)
 		if err != nil {
-			fmt.Fprintf(stderr, "bloc: include-from %s: %v\n", f, err)
-			return 1
+			return 1, fmt.Errorf("include-from %s: %w", f, err)
 		}
 		include = append(include, items...)
 	}
@@ -100,8 +118,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, f := range cfg.ExcludeFrom {
 		items, err := config.ReadListFile(f)
 		if err != nil {
-			fmt.Fprintf(stderr, "bloc: exclude-from %s: %v\n", f, err)
-			return 1
+			return 1, fmt.Errorf("exclude-from %s: %w", f, err)
 		}
 		exclude = append(exclude, items...)
 	}
@@ -109,8 +126,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, f := range cfg.FilesFrom {
 		items, err := config.ReadListFile(f)
 		if err != nil {
-			fmt.Fprintf(stderr, "bloc: files-from %s: %v\n", f, err)
-			return 1
+			return 1, fmt.Errorf("files-from %s: %w", f, err)
 		}
 		filesFrom = append(filesFrom, items...)
 	}
@@ -122,8 +138,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		ExcludeLangs: cfg.ExcludeLangs,
 	})
 	if err != nil {
-		fmt.Fprintf(stderr, "bloc: %v\n", err)
-		return 1
+		return 1, err
 	}
 
 	// Collect and resolve ignore-revs.
@@ -147,22 +162,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	ignoreSet, err := resolveRevSet(repo, ignoreFiles, cfg.IgnoreRevs)
 	if err != nil {
-		fmt.Fprintf(stderr, "bloc: ignore-revs: %v\n", err)
-		return 1
+		return 1, fmt.Errorf("ignore-revs: %w", err)
 	}
 
 	// Collect and resolve excluded commits.
 	excludeSet, err := resolveRevSet(repo, cfg.ExcludeCommitsFiles, cfg.ExcludeCommits)
 	if err != nil {
-		fmt.Fprintf(stderr, "bloc: exclude-commits: %v\n", err)
-		return 1
+		return 1, fmt.Errorf("exclude-commits: %w", err)
 	}
 
 	// List and filter tree entries.
 	allEntries, err := repo.LsTree(commitSHA)
 	if err != nil {
-		fmt.Fprintf(stderr, "bloc: %v\n", err)
-		return 1
+		return 1, err
 	}
 
 	var warnings []string
@@ -184,8 +196,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(ignoreSet) > 0 {
 		f, err := os.CreateTemp("", "bloc-ignore-revs-*")
 		if err != nil {
-			fmt.Fprintf(stderr, "bloc: create ignore-revs temp file: %v\n", err)
-			return 1
+			return 1, fmt.Errorf("create ignore-revs temp file: %w", err)
 		}
 		ignoreRevsTmp = f.Name()
 		defer os.Remove(ignoreRevsTmp)
@@ -197,8 +208,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, werr := f.WriteString(strings.Join(shas, "\n") + "\n")
 		cerr := f.Close()
 		if werr != nil || cerr != nil {
-			fmt.Fprintf(stderr, "bloc: write ignore-revs: %v\n", err)
-			return 1
+			return 1, fmt.Errorf("write ignore-revs: %w", werr)
 		}
 	}
 
@@ -220,8 +230,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	})
 	countBar.Finish()
 	if err != nil {
-		fmt.Fprintf(stderr, "bloc: %v\n", err)
-		return 1
+		return 1, err
 	}
 	sort.Slice(targets, func(i, j int) bool { return targets[i].Path < targets[j].Path })
 
@@ -453,8 +462,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if cfg.Output != "" && cfg.Output != "-" {
 		f, err := os.Create(cfg.Output)
 		if err != nil {
-			fmt.Fprintf(stderr, "bloc: create output %s: %v\n", cfg.Output, err)
-			return 1
+			return 1, fmt.Errorf("create output %s: %w", cfg.Output, err)
 		}
 		defer f.Close()
 		out = f
@@ -466,8 +474,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = report.WriteText(out, rep, cfg.ByFile)
 	}
 	if err != nil {
-		fmt.Fprintf(stderr, "bloc: write report: %v\n", err)
-		return 1
+		return 1, fmt.Errorf("write report: %w", err)
 	}
 
 	if cfg.Verbose && len(warnings) > 0 {
@@ -475,7 +482,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "warning: %s\n", w)
 		}
 	}
-	return 0
+	return 0, nil
 }
 
 func resolveRevSet(repo *gitrepo.Repo, files []string, direct []string) (map[string]struct{}, error) {
