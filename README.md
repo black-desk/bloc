@@ -35,8 +35,8 @@ attributes every line in the target commit snapshot, and computes the ratio of
 matched lines of code.
 
 What is this good for? I have no idea either. Unfortunately,
-[certain evaluations](https://www.itsec.gov.cn/aqkkcp/) require submitting
-materials like this.
+[certain regulatory certifications](https://www.itsec.gov.cn/aqkkcp/) require
+submitting materials like this.
 
 Judging from
 [this conversation between the two Linuses](https://youtu.be/mfv0V1SxbNA?t=2218),
