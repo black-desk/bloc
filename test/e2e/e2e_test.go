@@ -252,9 +252,9 @@ func TestE2EFiltersAndXDGConfig(t *testing.T) {
 
 	xdgHome := t.TempDir()
 	xdgDirs := t.TempDir()
-	// Put an authors file next to XDG_CONFIG_HOME/bloc/config.yaml
+	authorsPath := filepath.Join(xdgHome, "bloc", "authors.txt")
 	writeFile(t, xdgHome, "bloc/authors.txt", []byte("alice@corp.com\n"))
-	writeFile(t, xdgHome, "bloc/config.yaml", []byte("authors_file: authors.txt\nexclude:\n  - '**/vendor/**'\n"))
+	writeFile(t, xdgHome, "bloc/config.yaml", []byte("authors_file: "+authorsPath+"\nexclude:\n  - '**/vendor/**'\n"))
 	// Lower-priority XDG_CONFIG_DIRS should be ignored when XDG_CONFIG_HOME exists
 	writeFile(t, xdgDirs, "bloc/config.yaml", []byte("authors:\n  - 'nobody@nowhere.test'\n"))
 
@@ -272,5 +272,57 @@ func TestE2EFiltersAndXDGConfig(t *testing.T) {
 	}
 	if len(rep.Files) != 1 || rep.Files[0].Path != "src/main.c" || rep.Files[0].SelfCode != 1 {
 		t.Errorf("unexpected files: %+v", rep.Files)
+	}
+}
+
+func TestE2ECobraAndViperParity(t *testing.T) {
+	// 1. --version and --help
+	verOut, verErr, verCode := runBloc(t, nil, "--version")
+	if verCode != 0 || !strings.Contains(verOut, "bloc version") {
+		t.Fatalf("--version failed (code=%d): out=%q err=%q", verCode, verOut, verErr)
+	}
+	helpOut, helpErr, helpCode := runBloc(t, nil, "--help")
+	if helpCode != 0 || !strings.Contains(helpOut, "--no-prefilter") || !strings.Contains(helpOut, "--by-author") {
+		t.Fatalf("--help failed (code=%d): out=%q err=%q", helpCode, helpOut, helpErr)
+	}
+
+	// 2. Every CLI flag works in kebab-case YAML via Viper, and CLI flags override YAML
+	repo := t.TempDir()
+	gitRun(t, repo, nil, "init")
+	writeFile(t, repo, "a.c", []byte("int a = 1;\n"))
+	writeFile(t, repo, "b.sh", []byte("echo hi\n"))
+	_ = commitAll(t, repo, "Alice", "alice@corp.com", "init")
+
+	writeFile(t, repo, ".bloc.yaml", []byte(strings.Join([]string{
+		"author:",
+		"  - alice@corp.com",
+		"include-lang:",
+		"  - C",
+		"by-author: true",
+		"by-file: true",
+		"json: true",
+		"no-prefilter: true",
+		"",
+	}, "\n")))
+
+	stdout, stderr, code := runBloc(t, nil, "--repo", repo)
+	if code != 0 {
+		t.Fatalf("bloc with .bloc.yaml failed (code=%d): %s", code, stderr)
+	}
+	var rep report.Report
+	if err := json.Unmarshal([]byte(stdout), &rep); err != nil {
+		t.Fatalf("expected JSON output from .bloc.yaml: %v\n%s", err, stdout)
+	}
+	if len(rep.Files) != 1 || rep.Files[0].Path != "a.c" || len(rep.Authors) != 1 || rep.Authors[0].Author != "alice@corp.com" {
+		t.Errorf("unexpected report from kebab-case YAML: files=%+v authors=%+v", rep.Files, rep.Authors)
+	}
+
+	// CLI --json=false overrides json: true in .bloc.yaml
+	txtOut, txtErr, txtCode := runBloc(t, nil, "--repo", repo, "--json=false")
+	if txtCode != 0 {
+		t.Fatalf("bloc --json=false failed: %s", txtErr)
+	}
+	if !strings.Contains(txtOut, "OCode") || !strings.Contains(txtOut, "alice@corp.com") {
+		t.Errorf("expected text table when CLI overrides --json=false, got:\n%s", txtOut)
 	}
 }

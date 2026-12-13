@@ -159,28 +159,6 @@ func Load(flags *pflag.FlagSet, repoRoot string) (*Config, error) {
 	cfg.IncludeLangs = v.GetStringSlice("include-lang")
 	cfg.ExcludeLangs = v.GetStringSlice("exclude-lang")
 
-	// Resolve relative paths coming from the config file against the config
-	// file's directory (CLI flags remain relative to CWD).
-	if cfgPath != "" {
-		cfgDir := filepath.Dir(cfgPath)
-		resolveIfFromConfig := func(flagName string, xs []string) {
-			if f := flags.Lookup(flagName); f != nil && f.Changed {
-				return
-			}
-			for i, p := range xs {
-				if p != "" && !filepath.IsAbs(p) {
-					xs[i] = filepath.Join(cfgDir, p)
-				}
-			}
-		}
-		resolveIfFromConfig("authors-file", cfg.AuthorsFiles)
-		resolveIfFromConfig("ignore-revs-file", cfg.IgnoreRevsFiles)
-		resolveIfFromConfig("exclude-commits-file", cfg.ExcludeCommitsFiles)
-		resolveIfFromConfig("include-from", cfg.IncludeFrom)
-		resolveIfFromConfig("exclude-from", cfg.ExcludeFrom)
-		resolveIfFromConfig("files-from", cfg.FilesFrom)
-	}
-
 	return &cfg, nil
 }
 
