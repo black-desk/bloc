@@ -100,9 +100,20 @@ func execute(cfg *config.Config, repo *gitrepo.Repo, stdout, stderr io.Writer) (
 		return 1, err
 	}
 
-	hasCommitGraph := repo.HasCommitGraph()
-	if !hasCommitGraph {
+	cgStatus := repo.CommitGraphStatus()
+	hasCommitGraph := cgStatus == gitrepo.CommitGraphReady
+	switch cgStatus {
+	case gitrepo.CommitGraphReady:
+	case gitrepo.CommitGraphMissing:
 		fmt.Fprintf(stderr, "gbc: warning: no git commit-graph found; run `git commit-graph write --reachable --changed-paths` to speed up analysis\n")
+	case gitrepo.CommitGraphNoBloom:
+		fmt.Fprintf(stderr, "gbc: warning: git commit-graph lacks changed-path Bloom filters; run `git commit-graph write --reachable --changed-paths` to speed up analysis\n")
+	case gitrepo.CommitGraphShallow:
+		fmt.Fprintf(stderr, "gbc: warning: repository is shallow; git does not support commit-graph in shallow repositories (unshallow the repository before running `git commit-graph write --reachable --changed-paths`)\n")
+	case gitrepo.CommitGraphIncompatible:
+		fmt.Fprintf(stderr, "gbc: warning: repository uses grafts or replace objects; git disables commit-graph in incompatible repositories\n")
+	case gitrepo.CommitGraphDisabled:
+		fmt.Fprintf(stderr, "gbc: warning: git commit-graph or changed-path Bloom filters are disabled in git config (check core.commitGraph and commitGraph.readChangedPaths)\n")
 	}
 
 	// Build filter.

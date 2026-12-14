@@ -82,71 +82,167 @@ func (r *Repo) ConfigGet(key string) string {
 	return strings.TrimSpace(out)
 }
 
-// HasCommitGraph reports whether the repository has a commit-graph file
-// containing changed-path Bloom filters (BIDX chunk, i.e. --changed-paths).
-func (r *Repo) HasCommitGraph() bool {
+func (r *Repo) configGetBool(key string) (bool, bool) {
+	out, err := runGit(r.GitBin, r.Root, "config", "--type=bool", "--get", key)
+	if err != nil {
+		return false, false
+	}
+	switch strings.TrimSpace(out) {
+	case "true":
+		return true, true
+	case "false":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+// CommitGraphStatus describes whether Git can use a commit-graph with
+// changed-path Bloom filters (BIDX chunk) for this repository.
+type CommitGraphStatus int
+
+const (
+	// CommitGraphReady means Git can use a commit-graph containing BIDX chunks.
+	CommitGraphReady CommitGraphStatus = iota
+	// CommitGraphMissing means no valid commit-graph file was found.
+	CommitGraphMissing
+	// CommitGraphNoBloom means a commit-graph exists but lacks BIDX chunks
+	// (written without --changed-paths).
+	CommitGraphNoBloom
+	// CommitGraphShallow means the repository is shallow, where Git neither
+	// writes nor reads commit-graph files.
+	CommitGraphShallow
+	// CommitGraphIncompatible means repository features (grafts or replace
+	// objects) prevent Git from using commit-graph files.
+	CommitGraphIncompatible
+	// CommitGraphDisabled means Git config disables commit-graph or
+	// changed-path Bloom filters.
+	CommitGraphDisabled
+)
+
+// CommitGraphStatus reports whether Git can use a commit-graph containing
+// changed-path Bloom filters (BIDX chunk, i.e. --changed-paths) for this
+// repository, and why not when unavailable.
+func (r *Repo) CommitGraphStatus() CommitGraphStatus {
+	if v, ok := r.configGetBool("core.commitGraph"); ok && !v {
+		return CommitGraphDisabled
+	}
+	if v, ok := r.configGetBool("commitGraph.readChangedPaths"); ok && !v {
+		return CommitGraphDisabled
+	}
+	if out, err := runGit(r.GitBin, r.Root, "rev-parse", "--is-shallow-repository"); err == nil && strings.TrimSpace(out) == "true" {
+		return CommitGraphShallow
+	}
 	out, err := runGit(r.GitBin, r.Root, "rev-parse", "--git-common-dir")
 	if err != nil {
-		return false
+		return CommitGraphMissing
 	}
 	gitDir := strings.TrimSpace(out)
 	if !filepath.IsAbs(gitDir) {
 		gitDir = filepath.Join(r.Root, gitDir)
 	}
-	single := filepath.Join(gitDir, "objects", "info", "commit-graph")
-	if commitGraphHasBloom(single) {
-		return true
+	graftPath := os.Getenv("GIT_GRAFT_FILE")
+	if graftPath == "" {
+		graftPath = filepath.Join(gitDir, "info", "grafts")
 	}
-	chainPath := filepath.Join(gitDir, "objects", "info", "commit-graphs", "commit-graph-chain")
+	if hasActiveGrafts(graftPath) {
+		return CommitGraphIncompatible
+	}
+	if os.Getenv("GIT_NO_REPLACE_OBJECTS") == "" {
+		if useReplace, ok := r.configGetBool("core.useReplaceRefs"); !ok || useReplace {
+			if repOut, repErr := runGit(r.GitBin, r.Root, "for-each-ref", "--count=1", "refs/replace/"); repErr == nil && strings.TrimSpace(repOut) != "" {
+				return CommitGraphIncompatible
+			}
+		}
+	}
+	objDir := os.Getenv("GIT_OBJECT_DIRECTORY")
+	if objDir == "" {
+		objDir = filepath.Join(gitDir, "objects")
+	} else if !filepath.IsAbs(objDir) {
+		objDir = filepath.Join(r.Root, objDir)
+	}
+	single := filepath.Join(objDir, "info", "commit-graph")
+	if valid, hasBloom := inspectCommitGraph(single); valid {
+		if hasBloom {
+			return CommitGraphReady
+		}
+		return CommitGraphNoBloom
+	}
+	chainPath := filepath.Join(objDir, "info", "commit-graphs", "commit-graph-chain")
 	data, err := os.ReadFile(chainPath)
 	if err != nil {
-		return false
+		return CommitGraphMissing
 	}
 	graphsDir := filepath.Dir(chainPath)
 	foundAny := false
+	allBloom := true
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		h := strings.TrimSpace(line)
 		if h == "" {
 			continue
 		}
 		foundAny = true
-		if !commitGraphHasBloom(filepath.Join(graphsDir, "graph-"+h+".graph")) {
-			return false
+		valid, hasBloom := inspectCommitGraph(filepath.Join(graphsDir, "graph-"+h+".graph"))
+		if !valid {
+			return CommitGraphMissing
+		}
+		if !hasBloom {
+			allBloom = false
 		}
 	}
-	return foundAny
+	if !foundAny {
+		return CommitGraphMissing
+	}
+	if allBloom {
+		return CommitGraphReady
+	}
+	return CommitGraphNoBloom
 }
 
-// commitGraphHasBloom checks the CGPH header chunk table for the "BIDX"
-// (changed-path Bloom filter index) chunk.
-func commitGraphHasBloom(path string) bool {
-	f, err := os.Open(path)
+func hasActiveGrafts(path string) bool {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		s := strings.TrimSpace(line)
+		if s != "" && !strings.HasPrefix(s, "#") {
+			return true
+		}
+	}
+	return false
+}
+
+// inspectCommitGraph validates the CGPH header and checks its chunk table
+// for the "BIDX" (changed-path Bloom filter index) chunk.
+func inspectCommitGraph(path string) (valid bool, hasBloom bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return false, false
 	}
 	defer f.Close()
 
 	var hdr [8]byte
 	if _, err := io.ReadFull(f, hdr[:]); err != nil {
-		return false
+		return false, false
 	}
 	if string(hdr[0:4]) != "CGPH" {
-		return false
+		return false, false
 	}
 	numChunks := int(hdr[6])
 	if numChunks <= 0 {
-		return false
+		return false, false
 	}
 	toc := make([]byte, numChunks*12)
 	if _, err := io.ReadFull(f, toc); err != nil {
-		return false
+		return false, false
 	}
 	for i := 0; i < numChunks; i++ {
 		if string(toc[i*12:i*12+4]) == "BIDX" {
-			return true
+			return true, true
 		}
 	}
-	return false
+	return true, false
 }
 
 // PrefilterHooks provides optional progress callbacks for PrefilterCandidatePaths.
