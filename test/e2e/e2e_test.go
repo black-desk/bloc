@@ -326,3 +326,115 @@ func TestE2ECobraAndViperParity(t *testing.T) {
 		t.Errorf("expected text table when CLI overrides --json=false, got:\n%s", txtOut)
 	}
 }
+
+func TestE2ECommitGraphStatuses(t *testing.T) {
+	repo := t.TempDir()
+	gitRun(t, repo, nil, "init")
+	gitRun(t, repo, nil, "config", "core.commitGraph", "true")
+	gitRun(t, repo, nil, "config", "commitGraph.readChangedPaths", "true")
+
+	writeFile(t, repo, "a.c", []byte("int x = 1;\n"))
+	c1 := commitAll(t, repo, "Alice", "alice@corp.com", "init")
+	writeFile(t, repo, "a.c", []byte("int x = 1;\nint y = 2;\n"))
+	c2 := commitAll(t, repo, "Alice", "alice@corp.com", "second")
+
+	runCheck := func(targetRepo string) (report.Report, string) {
+		t.Helper()
+		out, errOut, code := runGbc(t, nil, "--repo", targetRepo, "--no-config", "--author", "alice@corp.com", "--json")
+		if code != 0 {
+			t.Fatalf("gbc failed (code=%d): %s", code, errOut)
+		}
+		var rep report.Report
+		if err := json.Unmarshal([]byte(out), &rep); err != nil {
+			t.Fatalf("unmarshal report: %v\n%s", err, out)
+		}
+		return rep, errOut
+	}
+
+	// 1. Missing commit-graph.
+	_, errOut := runCheck(repo)
+	if !strings.Contains(errOut, "no git commit-graph found") {
+		t.Errorf("expected missing commit-graph warning, got: %q", errOut)
+	}
+
+	// 2. Single commit-graph without --changed-paths (no BIDX).
+	gitRun(t, repo, nil, "commit-graph", "write", "--reachable")
+	_, errOut = runCheck(repo)
+	if !strings.Contains(errOut, "lacks changed-path Bloom filters") {
+		t.Errorf("expected no-bloom warning for single graph, got: %q", errOut)
+	}
+
+	// 3. Split commit-graph without --changed-paths (no BIDX).
+	if err := os.Remove(filepath.Join(repo, ".git", "objects", "info", "commit-graph")); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, repo, nil, "commit-graph", "write", "--reachable", "--split")
+	_, errOut = runCheck(repo)
+	if !strings.Contains(errOut, "lacks changed-path Bloom filters") {
+		t.Errorf("expected no-bloom warning for split graph, got: %q", errOut)
+	}
+
+	// 4. Split commit-graph with --changed-paths (BIDX present).
+	gitRun(t, repo, nil, "commit-graph", "write", "--reachable", "--changed-paths", "--split=replace")
+	_, errOut = runCheck(repo)
+	if strings.Contains(errOut, "warning:") {
+		t.Errorf("unexpected warning for split BIDX graph: %q", errOut)
+	}
+
+	// 5. Single commit-graph with --changed-paths (BIDX present).
+	gitRun(t, repo, nil, "commit-graph", "write", "--reachable", "--changed-paths")
+	_, errOut = runCheck(repo)
+	if strings.Contains(errOut, "warning:") {
+		t.Errorf("unexpected warning for single BIDX graph: %q", errOut)
+	}
+
+	// 6. Disabled via git config even though BIDX commit-graph exists.
+	gitRun(t, repo, nil, "config", "core.commitGraph", "false")
+	_, errOut = runCheck(repo)
+	if !strings.Contains(errOut, "disabled in git config") {
+		t.Errorf("expected disabled warning for core.commitGraph=false, got: %q", errOut)
+	}
+	gitRun(t, repo, nil, "config", "core.commitGraph", "true")
+
+	gitRun(t, repo, nil, "config", "commitGraph.readChangedPaths", "false")
+	_, errOut = runCheck(repo)
+	if !strings.Contains(errOut, "disabled in git config") {
+		t.Errorf("expected disabled warning for commitGraph.readChangedPaths=false, got: %q", errOut)
+	}
+	gitRun(t, repo, nil, "config", "commitGraph.readChangedPaths", "true")
+
+	// 7. Incompatible due to replace refs even though BIDX commit-graph exists.
+	gitRun(t, repo, nil, "replace", c2, c1)
+	_, errOut = runCheck(repo)
+	if !strings.Contains(errOut, "grafts or replace objects") {
+		t.Errorf("expected incompatible warning for replace ref, got: %q", errOut)
+	}
+	gitRun(t, repo, nil, "replace", "-d", c2)
+
+	// 8. Incompatible due to active grafts file even though BIDX commit-graph exists.
+	graftsPath := filepath.Join(repo, ".git", "info", "grafts")
+	if err := os.WriteFile(graftsPath, []byte(c2+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, errOut = runCheck(repo)
+	if !strings.Contains(errOut, "grafts or replace objects") {
+		t.Errorf("expected incompatible warning for grafts file, got: %q", errOut)
+	}
+	if err := os.Remove(graftsPath); err != nil {
+		t.Fatal(err)
+	}
+
+	// 9. Shallow repository: git commit-graph write silently does nothing and gbc warns accurately.
+	shallowDir := filepath.Join(t.TempDir(), "shallow")
+	gitRun(t, filepath.Dir(shallowDir), nil, "clone", "--depth", "1", "file://"+repo, shallowDir)
+	gitRun(t, shallowDir, nil, "config", "core.commitGraph", "true")
+	gitRun(t, shallowDir, nil, "config", "commitGraph.readChangedPaths", "true")
+	gitRun(t, shallowDir, nil, "commit-graph", "write", "--reachable", "--changed-paths")
+	rep, errOut := runCheck(shallowDir)
+	if !strings.Contains(errOut, "repository is shallow") {
+		t.Errorf("expected shallow warning, got: %q", errOut)
+	}
+	if rep.Total.SelfCode != 2 {
+		t.Errorf("expected 2 self code lines in shallow clone, got %+v", rep.Total)
+	}
+}
